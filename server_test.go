@@ -38,7 +38,8 @@ func newTestAPI(t *testing.T) (*Server, *Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := NewServer(st, testPin, photos)
+	st.Bakeoff().SetSample(true) // as main does when no contest folder exists
+	api := NewServer(st, testPin, photos, filepath.Join(t.TempDir(), "contest"))
 	api.FailDelay = 0
 	api.Coalesce = 5 * time.Millisecond
 	api.Heartbeat = time.Hour

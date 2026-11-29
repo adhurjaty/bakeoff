@@ -57,7 +57,8 @@ func main() {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		log.Fatalf("data dir: %v", err)
 	}
-	contest, photos, err := openContest(env("CONTEST_DIR", filepath.Join(dataDir, "contest")))
+	contestDir := env("CONTEST_DIR", filepath.Join(dataDir, "contest"))
+	contest, photos, sample, err := openContest(contestDir)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -66,13 +67,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("open store: %v", err)
 	}
+	store.Bakeoff().SetSample(sample)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           routes(NewServer(store, hostPin, photos)),
+		Handler:           routes(NewServer(store, hostPin, photos, contestDir)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// No WriteTimeout: event streams stay open indefinitely.
@@ -143,22 +145,22 @@ func routes(api *Server) http.Handler {
 // An entries.json that exists but has problems is an error: the host
 // should fix it rather than run the wrong contest. The returned FS serves
 // the photos.
-func openContest(dir string) (Contest, fs.FS, error) {
+func openContest(dir string) (c Contest, photos fs.FS, sample bool, err error) {
 	fsys := os.DirFS(dir)
 	if _, err := fs.Stat(fsys, entriesFile); errors.Is(err, fs.ErrNotExist) {
 		log.Printf("WARNING: no %s in %s, so the sample contest is running", entriesFile, dir)
-		sample, err := fs.Sub(sampleFS, "sample")
+		sub, err := fs.Sub(sampleFS, "sample")
 		if err != nil {
-			return Contest{}, nil, err
+			return Contest{}, nil, false, err
 		}
-		c, err := LoadContest(sample)
-		return c, sample, err
+		c, err := LoadContest(sub)
+		return c, sub, true, err
 	}
-	c, err := LoadContest(fsys)
+	c, err = LoadContest(fsys)
 	if err != nil {
-		return Contest{}, nil, fmt.Errorf("contest folder %s: %w", dir, err)
+		return Contest{}, nil, false, fmt.Errorf("contest folder %s: %w", dir, err)
 	}
-	return c, fsys, nil
+	return c, fsys, false, nil
 }
 
 // checkContest validates a contest folder for -check and returns the exit code.

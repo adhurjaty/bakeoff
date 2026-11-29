@@ -160,12 +160,12 @@ func TestMissingEntriesFile(t *testing.T) {
 }
 
 func TestOpenContestFallsBackToSample(t *testing.T) {
-	c, photos, err := openContest(t.TempDir())
+	c, photos, sample, err := openContest(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Entries) != 3 {
-		t.Fatalf("got %d entries", len(c.Entries))
+	if len(c.Entries) != 3 || !sample {
+		t.Fatalf("got %d entries, sample=%v", len(c.Entries), sample)
 	}
 	if _, err := fs.Stat(photos, c.Entries[0].Photo); err != nil {
 		t.Errorf("sample photo not served: %v", err)
@@ -175,7 +175,7 @@ func TestOpenContestFallsBackToSample(t *testing.T) {
 func TestOpenContestRejectsInvalidFile(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(dir+"/"+entriesFile, []byte(`{"entries": []}`), 0o644)
-	if _, _, err := openContest(dir); err == nil {
+	if _, _, _, err := openContest(dir); err == nil {
 		t.Fatal("an invalid entries.json should stop startup, not fall back to the sample")
 	}
 }

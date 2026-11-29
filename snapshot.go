@@ -43,6 +43,7 @@ type VoterSnapshot struct {
 // headers, and the PIN must never go in a URL).
 type HostSnapshot struct {
 	Title      string        `json:"title"`
+	Sample     bool          `json:"sampleContest"` // the built-in sample is running
 	Phase      Phase         `json:"phase"`
 	Entries    []EntryView   `json:"entries"`
 	Categories []Category    `json:"categories"`
@@ -100,6 +101,7 @@ func (b *Bakeoff) HostSnapshot() HostSnapshot {
 	c := b.Contest()
 	return HostSnapshot{
 		Title:      c.Title,
+		Sample:     b.Sample(),
 		Phase:      b.Phase(),
 		Entries:    entryViews(c, false),
 		Categories: Categories,

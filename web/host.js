@@ -37,6 +37,7 @@
 
   function showPin(msg) {
     $("pinScreen").hidden = false;
+    $("sampleBanner").hidden = true;
     $("control").hidden = true;
     $("board").hidden = true;
     $("pinErr").textContent = msg || "";
@@ -80,6 +81,7 @@
     pill.className = `phase-pill ${snap.phase}`;
     pill.textContent = PHASE_NAMES[snap.phase];
 
+    $("sampleBanner").hidden = !snap.sampleContest;
     const revealed = snap.phase === "revealed";
     $("control").hidden = revealed;
     $("board").hidden = !revealed;

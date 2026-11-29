@@ -63,6 +63,7 @@ var (
 	ErrBadTransition   = errors.New("that action isn't available right now")
 	ErrUnknownAction   = errors.New("unknown action")
 	ErrCorruptedState  = errors.New("saved state is invalid")
+	ErrContestInUse    = errors.New("the contest can only be replaced before voting opens and before anyone has entered a score; reset first")
 )
 
 // IncompleteError is returned by Submit when scores are missing.
@@ -140,6 +141,7 @@ type Revealed struct {
 type Bakeoff struct {
 	mu      sync.Mutex
 	contest Contest // from the entries file; not saved with the state
+	sample  bool    // contest is the built-in sample, not a real one
 	s       state
 }
 
@@ -165,7 +167,53 @@ func NewBakeoff(c Contest) *Bakeoff {
 var now = func() time.Time { return time.Now().UTC() }
 
 func (b *Bakeoff) Contest() Contest {
-	return b.contest // never modified after creation
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.contest
+}
+
+// Sample reports whether the built-in sample contest is running.
+func (b *Bakeoff) Sample() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.sample
+}
+
+// SetSample records whether the contest is the built-in sample. It is set
+// once at startup.
+func (b *Bakeoff) SetSample(sample bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.sample = sample
+}
+
+// CanReplaceContest reports whether a new contest may be loaded: only
+// before voting opens and before anyone has entered a score, so no ballot
+// can refer to bakes that are no longer there.
+func (b *Bakeoff) CanReplaceContest() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.canReplaceLocked()
+}
+
+func (b *Bakeoff) canReplaceLocked() error {
+	if b.s.Phase != PhaseNotOpen || len(b.s.Ballots) > 0 {
+		return ErrContestInUse
+	}
+	return nil
+}
+
+// ReplaceContest swaps in a new contest, under the same rule as
+// CanReplaceContest.
+func (b *Bakeoff) ReplaceContest(c Contest) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.canReplaceLocked(); err != nil {
+		return err
+	}
+	b.contest = c
+	b.sample = false
+	return nil
 }
 
 func (b *Bakeoff) Phase() Phase {
@@ -227,15 +275,15 @@ func (b *Bakeoff) SetScore(device, entry, category, raw string) (bool, error) {
 			return false, &ScoreError{slot, err}
 		}
 	}
-	if _, ok := b.contest.Entry(entry); !ok {
-		return false, ErrUnknownEntry
-	}
 	if !validCategory(category) {
 		return false, ErrUnknownCategory
 	}
 
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if _, ok := b.contest.Entry(entry); !ok {
+		return false, ErrUnknownEntry
+	}
 	if b.s.Phase != PhaseOpen {
 		return false, ErrVotingNotOpen
 	}

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -21,9 +22,12 @@ const maxRequestBytes = 4 << 10
 
 // Server is the HTTP API.
 type Server struct {
-	store   *Store
-	hostPin string
-	photos  fs.FS // the contest folder
+	store      *Store
+	hostPin    string
+	contestDir string // where uploaded contests are kept
+
+	photosMu sync.RWMutex
+	photos   fs.FS // the running contest's folder
 
 	// Heartbeat is how often an idle event stream sends a ping, so the page
 	// can tell a live connection from a dead one.
@@ -35,14 +39,15 @@ type Server struct {
 	FailDelay time.Duration
 }
 
-func NewServer(store *Store, hostPin string, photos fs.FS) *Server {
+func NewServer(store *Store, hostPin string, photos fs.FS, contestDir string) *Server {
 	return &Server{
-		store:     store,
-		hostPin:   hostPin,
-		photos:    photos,
-		Heartbeat: 15 * time.Second,
-		Coalesce:  100 * time.Millisecond,
-		FailDelay: time.Second,
+		store:      store,
+		hostPin:    hostPin,
+		photos:     photos,
+		contestDir: contestDir,
+		Heartbeat:  15 * time.Second,
+		Coalesce:   100 * time.Millisecond,
+		FailDelay:  time.Second,
 	}
 }
 
@@ -62,6 +67,9 @@ func NewServer(store *Store, hostPin string, photos fs.FS) *Server {
 //	POST /api/host/step          host   {"action", "from"}
 //	GET  /api/host/results.csv   host   scoreboard, after the reveal
 //	POST /api/host/reset         host   {"confirm": "reset"}: archive everything and start fresh
+//	GET  /api/host/contest       host   the running contest, with teams
+//	PUT  /api/host/contest       host   upload a contest (multipart: entries.json + photos); ?dry_run=1 only checks
+//	GET  /api/host/backup        host   the saved state, as a download
 //
 // Host routes need the X-Host-Pin header.
 func (s *Server) Register(mux *http.ServeMux) {
@@ -82,6 +90,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/host/step", s.host(s.handleStep))
 	mux.HandleFunc("GET /api/host/results.csv", s.host(s.handleCSV))
 	mux.HandleFunc("POST /api/host/reset", s.host(s.handleReset))
+	mux.HandleFunc("GET /api/host/contest", s.host(s.handleGetContest))
+	mux.HandleFunc("PUT /api/host/contest", s.host(s.handleUploadContest))
+	mux.HandleFunc("GET /api/host/backup", s.host(s.handleBackup))
 }
 
 // host rejects requests without the right X-Host-Pin. If no PIN is
@@ -261,7 +272,10 @@ func (s *Server) handlePhoto(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	http.ServeFileFS(w, r, s.photos, name)
+	s.photosMu.RLock()
+	photos := s.photos
+	s.photosMu.RUnlock()
+	http.ServeFileFS(w, r, photos, name)
 }
 
 func (s *Server) handleVoterEvents(w http.ResponseWriter, r *http.Request) {

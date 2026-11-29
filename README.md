@@ -19,6 +19,23 @@ go run . -demo            # play a simulated contest and print each step
 | `HOST_PIN` | none | Secret for host controls. If it isn't set, host routes are disabled. |
 | `CONTEST_DIR` | `$DATA_DIR/contest` | Folder holding `entries.json` and the photos. |
 
+## Setting up a contest: bakeoffctl
+
+`cmd/bakeoffctl` manages the server from a terminal, using the host API. It reads the host PIN from `~/.config/bakeoff/host-pin` (or `HOST_PIN`) and talks to production unless you pass `-url` (or set `BAKEOFF_URL`).
+
+```sh
+go install ./cmd/bakeoffctl      # or: go run ./cmd/bakeoffctl ...
+
+bakeoffctl status                # contest (with teams), phase, counts; warns if the sample is running
+bakeoffctl check ~/bakeoff-2026  # check a contest folder on the server, changing nothing
+bakeoffctl upload ~/bakeoff-2026 # make it the running contest (no restart)
+bakeoffctl backup                # download the saved state to bakeoff-state-<time>.json
+bakeoffctl results results.csv   # the results CSV, after the reveal
+bakeoffctl reset                 # archive every ballot and start fresh (asks first; -yes skips)
+```
+
+Before the event: put `entries.json` and the photos in a folder, run `bakeoffctl check` on it until it's clean, then `bakeoffctl upload` it and `bakeoffctl status` to confirm. Uploading is only allowed before voting opens and before anyone has entered a score, so no ballot can point at a bake that's gone; after a rehearsal, `reset` first. Open pages switch to the new contest on their own. The previous contest folder is kept on the server as `contest.old-<time>`, and the upload survives restarts and redeploys. Until a contest is uploaded, the host page shows a warning that the sample is running.
+
 ## Pages
 
 - `/` is the voter page. It follows the contest live: "Voting will start soon", then the ballot (scores save as they're typed; submitting with a blank or invalid score shows every problem and moves to the first one), "Ballot submitted" with the voter's own totals and an "Edit my scores" button, "Voting has closed" (warning voters whose ballot wasn't submitted), and finally the results, starting on the overall winner with the team revealed; Next, Back, a swipe or the arrow keys step through the three category winners. A "Reconnecting…" banner shows if the connection drops, and the page catches up on its own.
@@ -44,11 +61,7 @@ The contest is described by `entries.json` in `CONTEST_DIR`, next to the photos 
   - `photo`: a file name in the same folder (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif` or `.svg`, up to 15 MB).
   - `team`: who baked it. Voters don't see it until results are revealed.
 
-Check a folder before the event. This lists every problem at once (entry numbers start at 0) and exits non-zero if there are any:
-
-```sh
-go run . -check path/to/contest
-```
+`bakeoffctl check DIR` checks a folder against the server and `bakeoffctl upload DIR` installs it (see above). To check one locally without a server, `go run . -check DIR`. Either way, every problem is listed at once (entry numbers start at 0).
 
 At startup, if `CONTEST_DIR` has no `entries.json`, the server logs a warning and runs the built-in sample contest, so a fresh deploy still works. If `entries.json` exists but has problems, the server refuses to start and logs every problem, so the wrong contest can never run by accident.
 
@@ -107,6 +120,9 @@ Voter routes identify the voter by the device cookie (see below). Host routes ne
 | `POST /api/host/step` | host | `{"action": "open"/"close"/"reopen"/"reveal", "from": <phase shown on screen>}`. 409 if the phase has moved on or the action isn't allowed now. |
 | `GET /api/host/results.csv` | host | Scoreboard with exact totals, after the reveal. |
 | `POST /api/host/reset` | host | `{"confirm": "reset"}`. Archives the state and starts a fresh contest (see Starting over). |
+| `GET /api/host/contest` | host | The running contest with teams and photo sizes, and whether it's the built-in sample. |
+| `PUT /api/host/contest` | host | Multipart form: an `entries` file (entries.json) and one `photo` file per photo. Checked in full first (422 with `problems`); then it replaces the contest folder and the running contest without a restart. 409 once voting has opened or anyone has scored. `?dry_run=1` only checks. |
+| `GET /api/host/backup` | host | The saved state as a download. |
 | `GET /qr.svg` | anyone | QR code of the voter page's address, using the scheme and host the request came in on. |
 
 Before the reveal, no response or stream contains team names, totals or anyone else's scores. A test checks every voter and host route in every phase.
@@ -127,7 +143,7 @@ Options: `-n` (voters, default 100), `-think` (voters finish within about this l
 
 ## Starting over
 
-`POST /api/host/reset` with `{"confirm": "reset"}` and the host PIN archives the whole state to `state.json.reset-<time>` next to `state.json` and starts a fresh contest. Open pages follow along. It's for clearing out a rehearsal or a load test, so the host page deliberately has no button for it:
+`bakeoffctl reset`, or `POST /api/host/reset` with `{"confirm": "reset"}` and the host PIN, archives the whole state to `state.json.reset-<time>` next to `state.json` and starts a fresh contest. Open pages follow along. It's for clearing out a rehearsal or a load test, so the host page deliberately has no button for it:
 
 ```sh
 curl -X POST -H "X-Host-Pin: $(cat ~/.config/bakeoff/host-pin)" -H 'Content-Type: application/json' \

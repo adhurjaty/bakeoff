@@ -16,7 +16,7 @@ import (
 // contest logic and store, printing what happens at each step. The saved
 // state is left in dataDir for inspection. It returns the exit code.
 func runDemo(w io.Writer, dataDir string, voters int, seed uint64) int {
-	contest, _, err := openContest(filepath.Join(dataDir, "contest"))
+	contest, _, _, err := openContest(filepath.Join(dataDir, "contest"))
 	if err != nil {
 		fmt.Fprintln(w, err)
 		return 1
