@@ -556,3 +556,25 @@ func TestHeartbeat(t *testing.T) {
 	}
 	t.Fatal("no ping")
 }
+
+func TestQRCode(t *testing.T) {
+	srv, _, _ := setup(t)
+	c := newClient(t, srv)
+	code, data := c.do("GET", "/qr.svg", "")
+	if code != 200 || !strings.HasPrefix(string(data), "<svg") {
+		t.Fatalf("qr: %d %.40s", code, data)
+	}
+	req := httptest.NewRequest("GET", "/qr.svg", nil)
+	req.Host = "bakeoff.example.com"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	if got := joinURL(req); got != "https://bakeoff.example.com/" {
+		t.Errorf("joinURL = %q", got)
+	}
+}
+
+func TestHostPageServed(t *testing.T) {
+	rec := get(t, testRoutes(t), "/host", nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Host PIN") {
+		t.Errorf("host page: %d", rec.Code)
+	}
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Bakeoff host</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/common.js" defer></script>
+  <script src="/host.js" defer></script>
+</head>
+<body class="host">
+  <div id="conn" class="conn" role="status" hidden>Reconnecting…</div>
+  <main class="host-page">
+    <header class="host-top">
+      <span class="brand" id="brand">Holiday Bakeoff</span>
+      <span class="phase-pill" id="phasePill" hidden></span>
+      <span class="spacer"></span>
+      <button type="button" class="pill-btn small" id="themeBtn" title="Switch theme (T)">Dark</button>
+      <button type="button" class="pill-btn small" id="fullBtn" title="Full screen (F)">Full screen</button>
+    </header>
+
+    <!-- H1: PIN -->
+    <section id="pinScreen" class="host-card pin-card" hidden>
+      <h1>Bakeoff host</h1>
+      <form id="pinForm" class="pin-form" novalidate>
+        <label for="pin">Host PIN</label>
+        <input id="pin" type="password" autocomplete="current-password" required>
+        <p class="err" id="pinErr" hidden></p>
+        <button class="btn" type="submit" id="pinBtn">Continue</button>
+      </form>
+      <p class="note">Asked once on this browser, then remembered.</p>
+    </section>
+
+    <!-- H2-H4: controls -->
+    <section id="control" class="control" hidden>
+      <div class="join" id="join">
+        <img src="/qr.svg" alt="QR code for the voting page" class="qr" id="qr">
+        <div class="join-text">
+          <p class="eyebrow">Vote on your phone</p>
+          <p class="join-url" id="joinUrl"></p>
+        </div>
+      </div>
+      <div class="host-card status">
+        <p class="phase-line" id="phaseLine"></p>
+        <div class="stats" id="stats"></div>
+        <div class="actions" id="actions"></div>
+        <p class="note" id="actionNote"></p>
+        <p class="err" id="actionErr" role="alert" hidden></p>
+      </div>
+    </section>
+
+    <!-- H5: results -->
+    <section id="board" class="host-card board" hidden>
+      <p class="award" id="winnerAward">Overall winner</p>
+      <h1 id="winnerLine"></h1>
+      <div class="board-wrap">
+        <table class="scoreboard">
+          <thead id="boardHead"></thead>
+          <tbody id="boardBody"></tbody>
+        </table>
+      </div>
+      <p class="note">Totals are exact sums of every submitted score. Gold marks each category's winner. <span id="boardCount"></span></p>
+      <div class="actions"><button type="button" class="btn ghost" id="csvBtn">Download CSV</button></div>
+    </section>
+  </main>
+</body>
+</html>

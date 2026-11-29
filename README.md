@@ -19,6 +19,11 @@ go run . -demo            # play a simulated contest and print each step
 | `HOST_PIN` | none | Secret for host controls. If it isn't set, host routes are disabled. |
 | `CONTEST_DIR` | `$DATA_DIR/contest` | Folder holding `entries.json` and the photos. |
 
+## Pages
+
+- `/` is the voter page. It follows the contest live: "Voting will start soon", then the ballot (scores save as they're typed; submitting with a blank or invalid score shows every problem and moves to the first one), "Ballot submitted" with the voter's own totals and an "Edit my scores" button, "Voting has closed" (warning voters whose ballot wasn't submitted), and finally the results, starting on the overall winner with the team revealed; Next, Back, a swipe or the arrow keys step through the three category winners. A "Reconnecting…" banner shows if the connection drops, and the page catches up on its own.
+- `/host` is the host page, for a laptop or projector. Enter the host PIN once; it's remembered on that browser and sent only in a request header, never in a URL. Each phase has one main button that says what it does: "Open voting", "Close voting", then "Reveal results", which needs a second click because it can't be undone, plus "Reopen voting" while closed. Before voting closes it shows a QR code and the address for phones, and live counts (people waiting, ballots submitted, still scoring). After the reveal it shows the full scoreboard with exact totals, gold stars on each category's winner, and a CSV download. Keys: F full screen, T light/dark (light is the default, since projectors wash out dark themes).
+
 ## The contest folder
 
 The contest is described by `entries.json` in `CONTEST_DIR`, next to the photos it names. `entries.schema.json` defines the format, so editors with a JSON language server autocomplete fields and flag mistakes. `sample/` is a complete example.

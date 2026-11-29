@@ -122,6 +122,10 @@ func routes(api *Server) http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		files.ServeHTTP(w, r)
 	})
+	app.HandleFunc("GET /host", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFileFS(w, r, static, "host.html")
+	})
 	api.Register(app)
 
 	mux := http.NewServeMux()

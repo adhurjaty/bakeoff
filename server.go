@@ -54,6 +54,7 @@ func NewServer(store *Store, hostPin string, photos fs.FS) *Server {
 //	PUT  /api/scores             voter  {"entry", "category", "value"}; "" clears
 //	POST /api/submit             voter  submit this device's ballot
 //	GET  /photos/{name}          any    an entry's photo
+//	GET  /qr.svg                 any    QR code of the voter page's address
 //	POST /api/host/check         host   check the host PIN
 //	GET  /api/host/state         host   host snapshot
 //	GET  /api/host/events        any    SSE stream of host snapshots (nothing secret)
@@ -67,6 +68,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/scores", s.handleScore)
 	mux.HandleFunc("POST /api/submit", s.handleSubmit)
 	mux.HandleFunc("GET /photos/{name}", s.handlePhoto)
+	mux.HandleFunc("GET /qr.svg", s.handleQR)
 
 	mux.HandleFunc("POST /api/host/check", s.host(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
