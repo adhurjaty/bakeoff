@@ -57,6 +57,29 @@ Scores are stored exactly as decimals (`04.50` is stored as `4.5`) and added up 
 - Only complete, submitted ballots count.
 - Equal scores tie. Tied bakes share the rank and are all winners.
 
+## Contest phases
+
+The host moves the contest through four phases. Every action must name the phase the host's screen is showing, so a double press or an out-of-date screen is rejected instead of skipping ahead.
+
+```
+not_open --open--> open --close--> closed --reveal--> revealed
+                     ^               |
+                     +----reopen-----+
+```
+
+- **Open:** voters score at their own pace. Every valid score is saved as it's typed, and an invalid one is rejected without touching the saved value. Submitting with missing scores is refused, with the missing ones listed in ballot order.
+- **After submitting**, a voter can keep editing until voting closes. Changing a score keeps the ballot submitted. Clearing one makes it incomplete, so it goes back to unsubmitted.
+- **Reopen** keeps every ballot as it was.
+- **Reveal** tallies the submitted ballots once and fixes the results, along with a copy of the entries, so editing `entries.json` afterwards can't change them. A reveal can't be undone.
+
+## Saved state
+
+Everything lives in memory and is saved to `$DATA_DIR/state.json` within half a second of any change, and again on shutdown. The file is replaced atomically. It holds the phase, every device and ballot, and the revealed results. The contest itself comes from `entries.json` each time the server starts.
+
+If the file can't be loaded (bad JSON, an unknown phase, an out-of-range score, a ballot pointing at a missing device), it's moved aside to `state.json.corrupt-<time>` and the server starts fresh, so the votes can still be recovered by hand.
+
+Each ballot belongs to a device, and each device keeps a list of ballots. Ballots also record where they came from (`device`, or `paper` for host-entered ballots), so letting several people vote from one phone or entering paper ballots won't need a change to the saved format.
+
 ## Voters
 
 There is no login. The first request from a browser gets an anonymous device ID in a cookie (`bakeoff_device`: 16 random bytes, HttpOnly, SameSite=Lax, one year, Secure when the request came over HTTPS). Later requests carry it back, so a voter who leaves and returns keeps their ballot. A missing or malformed cookie is replaced with a new ID. `GET /healthz` doesn't set a cookie.

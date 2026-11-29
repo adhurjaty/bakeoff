@@ -23,7 +23,9 @@ var deviceIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)
 
 type deviceKey struct{}
 
-func newDeviceID() string {
+// newID returns 16 random bytes, base64url-encoded: used for device and
+// ballot IDs.
+func newID() string {
 	b := make([]byte, 16)
 	rand.Read(b) // never returns an error
 	return base64.RawURLEncoding.EncodeToString(b)
@@ -42,7 +44,7 @@ func withDevice(next http.Handler) http.Handler {
 		if c, err := r.Cookie(deviceCookie); err == nil && validDeviceID(c.Value) {
 			id = c.Value
 		} else {
-			id = newDeviceID()
+			id = newID()
 			http.SetCookie(w, &http.Cookie{
 				Name:     deviceCookie,
 				Value:    id,

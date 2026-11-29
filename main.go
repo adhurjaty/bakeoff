@@ -29,7 +29,7 @@ var sampleFS embed.FS
 // Configuration, from environment variables:
 //
 //	PORT         port to listen on (default 8080)
-//	DATA_DIR     directory for saved state (default ./data)
+//	DATA_DIR     directory for state.json (default ./data)
 //	HOST_PIN     secret for host controls; host routes are disabled if unset
 //	CONTEST_DIR  folder with entries.json and photos (default $DATA_DIR/contest)
 //
@@ -55,6 +55,10 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("contest %q with %d entries", contest.Title, len(contest.Entries))
+	store, err := OpenStore(filepath.Join(dataDir, "state.json"), contest)
+	if err != nil {
+		log.Fatalf("open store: %v", err)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -69,6 +73,12 @@ func main() {
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
 
+	storeDone := make(chan struct{})
+	go func() {
+		store.Run(ctx, 500*time.Millisecond)
+		close(storeDone)
+	}()
+
 	go func() {
 		log.Printf("listening on %s", addr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -82,6 +92,12 @@ func main() {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("shutdown: %v", err)
+	}
+	<-storeDone
+	if err := store.Flush(); err != nil {
+		log.Printf("final save failed: %v", err)
+	} else {
+		log.Println("state saved")
 	}
 }
 

@@ -72,7 +72,7 @@ func TestFirstVisitSetsCookie(t *testing.T) {
 }
 
 func TestReturningVisitKeepsCookie(t *testing.T) {
-	id := newDeviceID()
+	id := newID()
 	rec := get(t, routes(), "/", func(r *http.Request) {
 		r.AddCookie(&http.Cookie{Name: deviceCookie, Value: id})
 	})
@@ -120,7 +120,7 @@ func TestDeviceIDInHandler(t *testing.T) {
 	}
 
 	// Returning visitor: the handler sees the ID from the cookie.
-	id := newDeviceID()
+	id := newID()
 	get(t, h, "/", func(r *http.Request) { r.AddCookie(&http.Cookie{Name: deviceCookie, Value: id}) })
 	if seen != id {
 		t.Errorf("handler saw %q, want %q", seen, id)
@@ -130,7 +130,7 @@ func TestDeviceIDInHandler(t *testing.T) {
 func TestDeviceIDsAreUnique(t *testing.T) {
 	seen := map[string]bool{}
 	for range 1000 {
-		id := newDeviceID()
+		id := newID()
 		if !validDeviceID(id) {
 			t.Fatalf("invalid ID %q", id)
 		}
