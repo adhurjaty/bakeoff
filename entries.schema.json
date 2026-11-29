@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Bakeoff entries file",
+  "description": "The bakes in the contest. Put this file, named entries.json, in the contest folder next to the photos it names.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL of this schema, for editor support. Ignored by the app."
+    },
+    "title": {
+      "type": "string",
+      "description": "Shown at the top of every page. Defaults to \"Holiday Bakeoff\".",
+      "maxLength": 100
+    },
+    "entries": {
+      "type": "array",
+      "description": "The bakes, in the order they appear on the ballot.",
+      "minItems": 2,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "photo", "team"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable key for this bake, used to store votes. Don't change it once voting has started.",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the bake, shown on the ballot. Must be unique.",
+            "pattern": "\\S",
+            "maxLength": 100
+          },
+          "photo": {
+            "type": "string",
+            "description": "File name of the photo, in the same folder as this file. Up to 15 MB.",
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.([Jj][Pp][Ee]?[Gg]|[Pp][Nn][Gg]|[Ww][Ee][Bb][Pp]|[Gg][Ii][Ff]|[Ss][Vv][Gg])$",
+            "maxLength": 100
+          },
+          "team": {
+            "type": "string",
+            "description": "Who baked it. Hidden from voters until results are revealed.",
+            "pattern": "\\S",
+            "maxLength": 100
+          }
+        }
+      }
+    }
+  }
+}

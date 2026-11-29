@@ -14,6 +14,48 @@ go test -race ./...
 | `PORT` | `8080` | Port to listen on. |
 | `DATA_DIR` | `./data` (`/data` in Docker) | Where saved state goes. |
 | `HOST_PIN` | none | Secret for host controls. If it isn't set, host routes are disabled. |
+| `CONTEST_DIR` | `$DATA_DIR/contest` | Folder holding `entries.json` and the photos. |
+
+## The contest folder
+
+The contest is described by `entries.json` in `CONTEST_DIR`, next to the photos it names. `entries.schema.json` defines the format, so editors with a JSON language server autocomplete fields and flag mistakes. `sample/` is a complete example.
+
+```json
+{
+  "title": "Holiday Bakeoff",
+  "entries": [
+    { "id": "cheesecake", "name": "Gingerbread Cheesecake", "photo": "cheesecake.jpg", "team": "Team Sugarplum" }
+  ]
+}
+```
+
+- `title` (optional): up to 100 characters. Defaults to "Holiday Bakeoff".
+- `entries` (required): 2 to 12 bakes, in ballot order.
+  - `id`: 1 to 32 lowercase letters, digits and dashes. Votes are stored by ID, so don't change it once voting has started.
+  - `name`: the bake's name, shown on the ballot. Must be unique.
+  - `photo`: a file name in the same folder (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif` or `.svg`, up to 15 MB).
+  - `team`: who baked it. Voters don't see it until results are revealed.
+
+Check a folder before the event. This lists every problem at once (entry numbers start at 0) and exits non-zero if there are any:
+
+```sh
+go run . -check path/to/contest
+```
+
+At startup, if `CONTEST_DIR` has no `entries.json`, the server logs a warning and runs the built-in sample contest, so a fresh deploy still works. If `entries.json` exists but has problems, the server refuses to start and logs every problem, so the wrong contest can never run by accident.
+
+Keep the real contest folder out of git: the repo is public and `team` gives away who baked what.
+
+## Scoring
+
+Each voter scores every bake from 0 to 5 in three categories: Presentation, Taste and Christmas-y. A score is any decimal with up to 10 digits after the point, so `3.1415` is fine. A comma also works as the decimal point, since some phone keyboards only offer one. Signs, exponents and anything above 5 are rejected.
+
+Scores are stored exactly as decimals (`04.50` is stored as `4.5`) and added up with exact fractions (`math/big.Rat`), never floating point, so totals are exact: `0.1 + 0.2` is `0.3`.
+
+- A category's score for a bake is the sum of every counted ballot's score for it.
+- A bake's overall score is the sum of its three category scores, equally weighted.
+- Only complete, submitted ballots count.
+- Equal scores tie. Tied bakes share the rank and are all winners.
 
 ## Voters
 

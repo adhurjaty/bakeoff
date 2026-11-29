@@ -4,13 +4,16 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -18,12 +21,26 @@ import (
 //go:embed web
 var webFS embed.FS
 
+// The sample contest is used when no contest folder has been set up.
+//
+//go:embed sample
+var sampleFS embed.FS
+
 // Configuration, from environment variables:
 //
-//	PORT      port to listen on (default 8080)
-//	DATA_DIR  directory for saved state (default ./data)
-//	HOST_PIN  secret for host controls; host routes are disabled if unset
+//	PORT         port to listen on (default 8080)
+//	DATA_DIR     directory for saved state (default ./data)
+//	HOST_PIN     secret for host controls; host routes are disabled if unset
+//	CONTEST_DIR  folder with entries.json and photos (default $DATA_DIR/contest)
+//
+// Run with -check DIR to validate a contest folder and exit.
 func main() {
+	check := flag.String("check", "", "validate the contest folder `DIR` and exit")
+	flag.Parse()
+	if *check != "" {
+		os.Exit(checkContest(os.Stdout, *check))
+	}
+
 	addr := ":" + env("PORT", "8080")
 	dataDir := env("DATA_DIR", "data")
 	hostPin := os.Getenv("HOST_PIN")
@@ -33,6 +50,11 @@ func main() {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		log.Fatalf("data dir: %v", err)
 	}
+	contest, _, err := openContest(env("CONTEST_DIR", filepath.Join(dataDir, "contest")))
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("contest %q with %d entries", contest.Title, len(contest.Entries))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -86,6 +108,43 @@ func routes() http.Handler {
 		fmt.Fprintln(w, "ok")
 	})
 	return mux
+}
+
+// openContest loads the contest from dir. If dir has no entries.json, it
+// falls back to the built-in sample contest, so a fresh deploy still runs.
+// An entries.json that exists but has problems is an error: the host
+// should fix it rather than run the wrong contest. The returned FS serves
+// the photos.
+func openContest(dir string) (Contest, fs.FS, error) {
+	fsys := os.DirFS(dir)
+	if _, err := fs.Stat(fsys, entriesFile); errors.Is(err, fs.ErrNotExist) {
+		log.Printf("WARNING: no %s in %s, so the sample contest is running", entriesFile, dir)
+		sample, err := fs.Sub(sampleFS, "sample")
+		if err != nil {
+			return Contest{}, nil, err
+		}
+		c, err := LoadContest(sample)
+		return c, sample, err
+	}
+	c, err := LoadContest(fsys)
+	if err != nil {
+		return Contest{}, nil, fmt.Errorf("contest folder %s: %w", dir, err)
+	}
+	return c, fsys, nil
+}
+
+// checkContest validates a contest folder for -check and returns the exit code.
+func checkContest(w io.Writer, dir string) int {
+	c, err := LoadContest(os.DirFS(dir))
+	if err != nil {
+		fmt.Fprintln(w, err)
+		return 1
+	}
+	fmt.Fprintf(w, "%s: %q with %d entries\n", dir, c.Title, len(c.Entries))
+	for _, e := range c.Entries {
+		fmt.Fprintf(w, "  %-12s %s (%s), photo %s\n", e.ID, e.Name, e.Team, e.Photo)
+	}
+	return 0
 }
 
 func env(key, fallback string) string {

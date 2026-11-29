@@ -1,0 +1,9 @@
+{
+  "$schema": "../entries.schema.json",
+  "title": "Holiday Bakeoff",
+  "entries": [
+    { "id": "cheesecake", "name": "Gingerbread Cheesecake", "photo": "cheesecake.svg", "team": "Team Sugarplum" },
+    { "id": "brownies", "name": "Peppermint Bark Brownies", "photo": "brownies.svg", "team": "Team Tinsel" },
+    { "id": "scones", "name": "Cranberry Orange Scones", "photo": "scones.svg", "team": "Team Holly" }
+  ]
+}
