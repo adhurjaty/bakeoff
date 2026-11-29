@@ -286,7 +286,11 @@ func (s *Server) handleHostEvents(w http.ResponseWriter, r *http.Request) {
 func (s *Server) stream(w http.ResponseWriter, r *http.Request, sub *subscriber, snapshot func() any) {
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
+	// no-transform stops proxies from compressing the stream: Coolify's
+	// Caddy gzips responses for browsers that accept it, and a gzip encoder
+	// holds events back until its buffer fills, so phones would never see
+	// updates.
+	h.Set("Cache-Control", "no-cache, no-transform")
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)

@@ -420,6 +420,11 @@ func openStream(t *testing.T, c *client, path string) *eventStream {
 	if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
 		t.Fatalf("content type %q", ct)
 	}
+	// Without no-transform, the production proxy gzips the stream and holds
+	// events back.
+	if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "no-transform") {
+		t.Fatalf("event stream Cache-Control %q must include no-transform", cc)
+	}
 	es := &eventStream{events: make(chan []byte, 16), close: func() { resp.Body.Close() }}
 	go func() {
 		sc := bufio.NewScanner(resp.Body)

@@ -533,6 +533,9 @@ func main() {
 				return
 			}
 			v.stream = s
+			if !s.waitFor("not_open", 5*time.Second) {
+				fail("voter %d: the event stream sent nothing within 5s; is a proxy buffering or compressing it?", v.n)
+			}
 		})
 	}
 	wg.Wait()
@@ -541,20 +544,28 @@ func main() {
 
 	lat := latencies{}
 	record := func(phase string, t0 time.Time) {
-		var missed int
+		var missed atomic.Int64
+		var mu sync.Mutex
+		var rw sync.WaitGroup
 		for _, v := range voters {
 			if v.stream == nil {
 				continue
 			}
-			if !v.stream.waitFor(phase, *limit+5*time.Second) {
-				missed++
-				continue
-			}
-			t, _ := v.stream.seen(phase)
-			lat[phase] = append(lat[phase], t.Sub(t0))
+			s := v.stream
+			rw.Go(func() {
+				if !s.waitFor(phase, *limit+5*time.Second) {
+					missed.Add(1)
+					return
+				}
+				t, _ := s.seen(phase)
+				mu.Lock()
+				lat[phase] = append(lat[phase], t.Sub(t0))
+				mu.Unlock()
+			})
 		}
-		if missed > 0 {
-			fail("%d voter(s) never saw %s", missed, phase)
+		rw.Wait()
+		if n := missed.Load(); n > 0 {
+			fail("%d voter(s) never saw %s", n, phase)
 		}
 	}
 
