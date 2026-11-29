@@ -33,12 +33,19 @@ var sampleFS embed.FS
 //	HOST_PIN     secret for host controls; host routes are disabled if unset
 //	CONTEST_DIR  folder with entries.json and photos (default $DATA_DIR/contest)
 //
-// Run with -check DIR to validate a contest folder and exit.
+// Run with -check DIR to validate a contest folder and exit, or -demo to
+// play a simulated contest and print each step.
 func main() {
 	check := flag.String("check", "", "validate the contest folder `DIR` and exit")
+	demo := flag.Bool("demo", false, "play a simulated contest in $DATA_DIR (default ./data-demo), print each step and exit")
+	voters := flag.Int("voters", 12, "number of simulated voters for -demo")
+	seed := flag.Uint64("seed", 1, "random seed for -demo")
 	flag.Parse()
 	if *check != "" {
 		os.Exit(checkContest(os.Stdout, *check))
+	}
+	if *demo {
+		os.Exit(runDemo(os.Stdout, env("DATA_DIR", "data-demo"), max(*voters, 3), *seed))
 	}
 
 	addr := ":" + env("PORT", "8080")

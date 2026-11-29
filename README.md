@@ -7,7 +7,10 @@ Live voting for the annual holiday bakeoff. Go backend (standard library only), 
 ```sh
 HOST_PIN=dev go run .     # http://localhost:8080
 go test -race ./...
+go run . -demo            # play a simulated contest and print each step
 ```
+
+`-demo` runs a whole contest against the real contest logic and store: bad inputs, a refused submit, an edit after submitting, a double-pressed host button, then the reveal and a scoreboard. It saves the result to `./data-demo/state.json` (not the real `./data`), so you can inspect it with `jq . data-demo/state.json`. Options: `-voters N` (default 12) and `-seed N` for different random scores.
 
 | Variable | Default | Meaning |
 |---|---|---|
