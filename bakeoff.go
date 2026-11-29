@@ -352,6 +352,20 @@ func (b *Bakeoff) Revealed() (Revealed, bool) {
 	return *b.s.Revealed, true // never modified after the reveal
 }
 
+// Reset discards every device, ballot and result and starts a fresh
+// contest in the not_open phase. It returns the old state as JSON, so the
+// caller can keep a copy.
+func (b *Bakeoff) Reset() ([]byte, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	old, err := json.Marshal(b.s)
+	if err != nil {
+		return nil, err
+	}
+	b.s = NewBakeoff(b.contest).s
+	return old, nil
+}
+
 // Stats are the counts on the host screen.
 type Stats struct {
 	Devices    int `json:"devices"`    // browsers that have loaded the page

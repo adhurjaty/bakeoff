@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -577,4 +578,64 @@ func TestHostPageServed(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Host PIN") {
 		t.Errorf("host page: %d", rec.Code)
 	}
+}
+
+func TestReset(t *testing.T) {
+	srv, st, host := setup(t)
+	v := newClient(t, srv)
+	host.step(ActionOpen, PhaseNotOpen)
+	v.fillAll("4")
+	v.do("POST", "/api/submit", "")
+	events := openStream(t, v, "/api/events")
+	events.next(t)
+
+	if code, _ := host.do("POST", "/api/host/reset", `{}`); code != 400 {
+		t.Errorf("reset without confirm: %d", code)
+	}
+	anon := newClient(t, srv)
+	if code, _ := anon.do("POST", "/api/host/reset", `{"confirm":"reset"}`); code != 401 {
+		t.Errorf("reset without PIN: %d", code)
+	}
+	var out struct {
+		Archive string       `json:"archive"`
+		State   HostSnapshot `json:"state"`
+	}
+	host.json("POST", "/api/host/reset", `{"confirm":"reset"}`, 200, &out)
+	if out.State.Phase != PhaseNotOpen || out.State.Stats != (Stats{}) {
+		t.Errorf("after reset: %+v", out.State)
+	}
+	// Open pages follow along.
+	var vs VoterSnapshot
+	events.until(t, func(data []byte) bool {
+		json.Unmarshal(data, &vs)
+		return vs.Phase == PhaseNotOpen
+	})
+	if len(vs.Ballot.Scores) != 0 {
+		t.Errorf("voter still has scores: %v", vs.Ballot.Scores)
+	}
+	// The old state is archived next to state.json.
+	matches, _ := filepath.Glob(st.path + ".reset-*")
+	if len(matches) != 1 || filepath.Base(matches[0]) != out.Archive {
+		t.Fatalf("archives %v, response %q", matches, out.Archive)
+	}
+	if _, err := LoadBakeoff(mustRead(t, matches[0]), testContestFromSample(t)); err != nil {
+		t.Errorf("archive doesn't load: %v", err)
+	}
+}
+
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func testContestFromSample(t *testing.T) Contest {
+	c, err := LoadContest(sampleContestFS(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
 }

@@ -11,6 +11,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
@@ -60,6 +61,7 @@ func NewServer(store *Store, hostPin string, photos fs.FS) *Server {
 //	GET  /api/host/events        any    SSE stream of host snapshots (nothing secret)
 //	POST /api/host/step          host   {"action", "from"}
 //	GET  /api/host/results.csv   host   scoreboard, after the reveal
+//	POST /api/host/reset         host   {"confirm": "reset"}: archive everything and start fresh
 //
 // Host routes need the X-Host-Pin header.
 func (s *Server) Register(mux *http.ServeMux) {
@@ -79,6 +81,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/host/events", s.handleHostEvents)
 	mux.HandleFunc("POST /api/host/step", s.host(s.handleStep))
 	mux.HandleFunc("GET /api/host/results.csv", s.host(s.handleCSV))
+	mux.HandleFunc("POST /api/host/reset", s.host(s.handleReset))
 }
 
 // host rejects requests without the right X-Host-Pin. If no PIN is
@@ -192,6 +195,31 @@ func (s *Server) handleStep(w http.ResponseWriter, r *http.Request) {
 	snap := b.HostSnapshot()
 	log.Printf("host %s: now %s (%d submitted, %d still scoring)", req.Action, snap.Phase, snap.Stats.Submitted, snap.Stats.InProgress)
 	writeJSON(w, http.StatusOK, snap)
+}
+
+type resetRequest struct {
+	Confirm string `json:"confirm"`
+}
+
+// handleReset starts a fresh contest, keeping a copy of the old state. It
+// is for clearing out a rehearsal or load test; the host page has no
+// button for it.
+func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
+	var req resetRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if req.Confirm != "reset" {
+		writeError(w, http.StatusBadRequest, `send {"confirm": "reset"} to discard every ballot and start fresh`)
+		return
+	}
+	archive, err := s.store.Reset()
+	if err != nil {
+		writeBakeoffError(w, err)
+		return
+	}
+	log.Printf("host reset the contest; old state saved to %s", archive)
+	writeJSON(w, http.StatusOK, map[string]any{"archive": filepath.Base(archive), "state": s.store.Bakeoff().HostSnapshot()})
 }
 
 func (s *Server) handleCSV(w http.ResponseWriter, r *http.Request) {

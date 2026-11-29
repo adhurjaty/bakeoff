@@ -94,6 +94,26 @@ func (st *Store) Changed(device string) {
 	}
 }
 
+// Reset archives the current state to path.reset-<time> and starts a
+// fresh contest. It returns the archive's path.
+func (st *Store) Reset() (string, error) {
+	st.flushMu.Lock()
+	defer st.flushMu.Unlock()
+	old, err := st.bakeoff.Reset()
+	if err != nil {
+		return "", err
+	}
+	archive := fmt.Sprintf("%s.reset-%s", st.path, time.Now().UTC().Format("20060102T150405.000Z"))
+	if err := os.WriteFile(archive, old, 0o644); err != nil {
+		// The reset already happened in memory; keep the old state in the log
+		// rather than lose it.
+		log.Printf("store: reset, but saving the old state to %s failed: %v; old state: %s", archive, err, old)
+		archive = ""
+	}
+	st.Changed("")
+	return archive, nil
+}
+
 // Subscribe registers an event stream for a device, or for the host if
 // host is true. Call the returned function to unsubscribe.
 func (st *Store) Subscribe(device string, host bool) (*subscriber, func()) {

@@ -106,8 +106,33 @@ Voter routes identify the voter by the device cookie (see below). Host routes ne
 | `GET /api/host/events` | anyone | Server-Sent Events of the host snapshot. It holds nothing secret before the reveal, so it needs no PIN. `EventSource` can't send headers, and the PIN must never go in a URL. |
 | `POST /api/host/step` | host | `{"action": "open"/"close"/"reopen"/"reveal", "from": <phase shown on screen>}`. 409 if the phase has moved on or the action isn't allowed now. |
 | `GET /api/host/results.csv` | host | Scoreboard with exact totals, after the reveal. |
+| `POST /api/host/reset` | host | `{"confirm": "reset"}`. Archives the state and starts a fresh contest (see Starting over). |
+| `GET /qr.svg` | anyone | QR code of the voter page's address, using the scheme and host the request came in on. |
 
 Before the reveal, no response or stream contains team names, totals or anyone else's scores. A test checks every voter and host route in every phase.
+
+## Load test
+
+`cmd/loadtest` runs a whole contest against a server with simulated voters. Each one has its own connections and cookie (like separate phones), keeps a live event stream open, and fills in all nine scores at its own pace once voting opens, with plenty of odd decimals (up to 10 places, some typed with a comma). One in eight tries an invalid score first and must get a 422 naming the box. Some drop their stream halfway through and reconnect, and must see every score they saved. One in five change a score after submitting, and a few fill everything in but never submit. The host side opens voting, waits for the ballots, closes, checks that a late score and a double-pressed button are refused, and reveals.
+
+It then checks that the results count exactly the submitted ballots, that every total matches an independent exact sum of what the voters saved, that every phone got the same results with teams, and that the CSV agrees. It prints how long each phase change took to reach the voters, from the host's click, and exits non-zero on any error or if a change takes longer than `-limit` (default 2 s).
+
+```sh
+go run ./cmd/loadtest -url https://bakeoff.5.78.111.152.sslip.io -n 150 -pin-file ~/.config/bakeoff/host-pin -reset
+```
+
+The server holds a single contest, so the run needs it fresh: not opened yet and with no visitors. Without `-reset` it refuses to start on a used contest. `-reset` archives whatever is there and starts fresh before the run, and again afterwards, so the test ballots don't linger. Don't use it once real voting has begun.
+
+Options: `-n` (voters, default 100), `-think` (voters finish within about this long, default 20s), `-ramp` (spread arrivals over this long, default 10s), `-drops` (voters who reconnect mid-ballot, default 10), `-unsubmitted` (default 5), `-seed`. On macOS, run `ulimit -n 4096` first for runs above about 200 voters.
+
+## Starting over
+
+`POST /api/host/reset` with `{"confirm": "reset"}` and the host PIN archives the whole state to `state.json.reset-<time>` next to `state.json` and starts a fresh contest. Open pages follow along. It's for clearing out a rehearsal or a load test, so the host page deliberately has no button for it:
+
+```sh
+curl -X POST -H "X-Host-Pin: $(cat ~/.config/bakeoff/host-pin)" -H 'Content-Type: application/json' \
+  -d '{"confirm":"reset"}' https://bakeoff.5.78.111.152.sslip.io/api/host/reset
+```
 
 ## Voters
 
