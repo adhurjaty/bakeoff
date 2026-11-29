@@ -57,7 +57,7 @@ func main() {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		log.Fatalf("data dir: %v", err)
 	}
-	contest, _, err := openContest(env("CONTEST_DIR", filepath.Join(dataDir, "contest")))
+	contest, photos, err := openContest(env("CONTEST_DIR", filepath.Join(dataDir, "contest")))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -72,10 +72,10 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           routes(),
+		Handler:           routes(NewServer(store, hostPin, photos)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
-		// No WriteTimeout: event streams (added later) stay open indefinitely.
+		// No WriteTimeout: event streams stay open indefinitely.
 		// Request contexts derive from ctx, so open streams end on shutdown.
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
@@ -108,7 +108,7 @@ func main() {
 	}
 }
 
-func routes() http.Handler {
+func routes(api *Server) http.Handler {
 	static, err := fs.Sub(webFS, "web")
 	if err != nil {
 		panic(err)
@@ -122,6 +122,7 @@ func routes() http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		files.ServeHTTP(w, r)
 	})
+	api.Register(app)
 
 	mux := http.NewServeMux()
 	mux.Handle("/", withDevice(app))

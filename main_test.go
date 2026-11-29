@@ -29,7 +29,7 @@ func deviceCookieFrom(rec *httptest.ResponseRecorder) *http.Cookie {
 }
 
 func TestHealthz(t *testing.T) {
-	rec := get(t, routes(), "/healthz", nil)
+	rec := get(t, testRoutes(t), "/healthz", nil)
 	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != "ok" {
 		t.Fatalf("got %d %q", rec.Code, rec.Body.String())
 	}
@@ -39,7 +39,7 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestIndexServed(t *testing.T) {
-	rec := get(t, routes(), "/", nil)
+	rec := get(t, testRoutes(t), "/", nil)
 	if rec.Code != 200 {
 		t.Fatalf("status %d", rec.Code)
 	}
@@ -52,7 +52,7 @@ func TestIndexServed(t *testing.T) {
 }
 
 func TestFirstVisitSetsCookie(t *testing.T) {
-	rec := get(t, routes(), "/", nil)
+	rec := get(t, testRoutes(t), "/", nil)
 	c := deviceCookieFrom(rec)
 	if c == nil {
 		t.Fatal("no device cookie on first visit")
@@ -73,7 +73,7 @@ func TestFirstVisitSetsCookie(t *testing.T) {
 
 func TestReturningVisitKeepsCookie(t *testing.T) {
 	id := newID()
-	rec := get(t, routes(), "/", func(r *http.Request) {
+	rec := get(t, testRoutes(t), "/", func(r *http.Request) {
 		r.AddCookie(&http.Cookie{Name: deviceCookie, Value: id})
 	})
 	if c := deviceCookieFrom(rec); c != nil {
@@ -83,7 +83,7 @@ func TestReturningVisitKeepsCookie(t *testing.T) {
 
 func TestInvalidCookieReplaced(t *testing.T) {
 	for _, bad := range []string{"", "short", "has spaces in it......", strings.Repeat("a", 23), "!!!!!!!!!!!!!!!!!!!!!!"} {
-		rec := get(t, routes(), "/", func(r *http.Request) {
+		rec := get(t, testRoutes(t), "/", func(r *http.Request) {
 			r.AddCookie(&http.Cookie{Name: deviceCookie, Value: bad})
 		})
 		c := deviceCookieFrom(rec)
@@ -99,7 +99,7 @@ func TestSecureCookieOverHTTPS(t *testing.T) {
 		"direct":    func(r *http.Request) { r.TLS = &tls.ConnectionState{} },
 	}
 	for name, setup := range cases {
-		c := deviceCookieFrom(get(t, routes(), "/", setup))
+		c := deviceCookieFrom(get(t, testRoutes(t), "/", setup))
 		if c == nil || !c.Secure {
 			t.Errorf("%s: cookie should be Secure", name)
 		}

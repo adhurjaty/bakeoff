@@ -83,6 +83,27 @@ If the file can't be loaded (bad JSON, an unknown phase, an out-of-range score, 
 
 Each ballot belongs to a device, and each device keeps a list of ballots. Ballots also record where they came from (`device`, or `paper` for host-entered ballots), so letting several people vote from one phone or entering paper ballots won't need a change to the saved format.
 
+## API
+
+Errors are JSON: `{"error": "..."}`. Requests that change state must send `Content-Type: application/json`. Browsers can't send that from another site without a CORS preflight, which the server never approves, so another site can't change someone's ballot.
+
+Voter routes identify the voter by the device cookie (see below). Host routes need an `X-Host-Pin` header.
+
+| Route | Who | Purpose |
+|---|---|---|
+| `GET /api/state` | voter | This device's snapshot: phase, entries (no teams), categories, its own ballot with the missing scores in ballot order, and after the reveal the results with teams. |
+| `GET /api/events` | voter | Server-Sent Events: the same snapshot on connect, after every phase change, and after this device's ballot changes (also from another tab). Changes that arrive close together are merged into one update. A `ping` event every 15 s. |
+| `PUT /api/scores` | voter | `{"entry", "category", "value"}`. `value` must be a string, so the exact digits arrive; `""` clears the score. Returns the saved value in standard form, whether the ballot is submitted, and what's still missing. 422 with `entry` and `category` if the value is invalid, 409 if voting isn't open. |
+| `POST /api/submit` | voter | Submit this device's ballot. Returns the snapshot, or 422 with `missing` (in ballot order). |
+| `GET /photos/{name}` | anyone | An entry's photo. Only photos named in `entries.json` are served, so the file itself (which has the teams) can't be fetched. |
+| `POST /api/host/check` | host | Check the PIN (204 if correct). |
+| `GET /api/host/state` | host | Host snapshot: phase, entries, counts (devices, submitted, still scoring), and after the reveal the full results. |
+| `GET /api/host/events` | anyone | Server-Sent Events of the host snapshot. It holds nothing secret before the reveal, so it needs no PIN. `EventSource` can't send headers, and the PIN must never go in a URL. |
+| `POST /api/host/step` | host | `{"action": "open"/"close"/"reopen"/"reveal", "from": <phase shown on screen>}`. 409 if the phase has moved on or the action isn't allowed now. |
+| `GET /api/host/results.csv` | host | Scoreboard with exact totals, after the reveal. |
+
+Before the reveal, no response or stream contains team names, totals or anyone else's scores. A test checks every voter and host route in every phase.
+
 ## Voters
 
 There is no login. The first request from a browser gets an anonymous device ID in a cookie (`bakeoff_device`: 16 random bytes, HttpOnly, SameSite=Lax, one year, Secure when the request came over HTTPS). Later requests carry it back, so a voter who leaves and returns keeps their ballot. A missing or malformed cookie is replaced with a new ID. `GET /healthz` doesn't set a cookie.
